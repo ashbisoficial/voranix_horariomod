@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+# Mod solo de servidor: los clientes NO necesitan instalarlo
+displayTest="IGNORE_ALL_VERSION"
+
+[[mods]]
+modId="horarioserver"
+version="${version}"
+displayName="Horario Server"
+description='''Define un horario diario de apertura y cierre del servidor. Fuera del horario solo pueden entrar los OP.'''
+
+[[dependencies.horarioserver]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="SERVER"
+
+[[dependencies.horarioserver]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="SERVER"

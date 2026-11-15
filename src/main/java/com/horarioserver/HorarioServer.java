@@ -1,0 +1,88 @@
+package com.horarioserver;
+
+import com.mojang.logging.LogUtils;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.slf4j.Logger;
+
+@Mod(HorarioServer.MODID)
+public class HorarioServer {
+    public static final String MODID = "horarioserver";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    private boolean wasOpen = true;
+    private long lastWarnedMinute = -1;
+
+    public HorarioServer() {
+        MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @SubscribeEvent
+    public void onCommands(RegisterCommandsEvent e) {
+        ScheduleCommand.register(e.getDispatcher());
+    }
+
+    @SubscribeEvent
+    public void onServerStarting(ServerStartingEvent e) {
+        ScheduleConfig.load();
+        wasOpen = ScheduleConfig.get().isOpenNow();
+    }
+
+    /** Bloquea el ingreso fuera de horario (los OP siempre pasan). */
+    @SubscribeEvent
+    public void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        ScheduleConfig cfg = ScheduleConfig.get();
+        if (!cfg.isOpenNow() && !isStaff(p)) kick(p);
+    }
+
+    /** Cada segundo: avisos previos al cierre y expulsión al cerrar. */
+    @SubscribeEvent
+    public void onTick(TickEvent.ServerTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        MinecraftServer server = e.getServer();
+        if (server.getTickCount() % 20 != 0) return;
+
+        ScheduleConfig cfg = ScheduleConfig.get();
+        if (!cfg.enabled) { wasOpen = true; lastWarnedMinute = -1; return; }
+
+        boolean open = cfg.isOpenNow();
+        if (open) {
+            long secs = cfg.secondsUntilClose();
+            long minsLeft = (secs + 59) / 60;
+            for (int w : cfg.warnMinutes) {
+                if (minsLeft == w && secs <= w * 60L && lastWarnedMinute != w) {
+                    lastWarnedMinute = w;
+                    Component msg = Component.literal("[Horario] " + cfg.closingMessage.replace("{minutes}", String.valueOf(w)));
+                    for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                        if (!isStaff(p)) p.sendSystemMessage(msg);
+                    }
+                }
+            }
+            if (minsLeft > 5 + 1) lastWarnedMinute = -1;
+        } else {
+            lastWarnedMinute = -1;
+            // Cerrado: expulsar a todo jugador sin OP (también cubre cambios de horario o de OP en caliente)
+            for (ServerPlayer p : server.getPlayerList().getPlayers().toArray(new ServerPlayer[0])) {
+                if (!isStaff(p)) kick(p);
+            }
+        }
+        wasOpen = open;
+    }
+
+    public static boolean isStaff(ServerPlayer p) {
+        return p.server.getPlayerList().isOp(p.getGameProfile());
+    }
+
+    private static void kick(ServerPlayer p) {
+        p.connection.disconnect(Component.literal(ScheduleConfig.get().format(ScheduleConfig.get().kickMessage)));
+    }
+}
