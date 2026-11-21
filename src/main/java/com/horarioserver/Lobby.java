@@ -2,6 +2,11 @@ package com.horarioserver;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -24,9 +29,37 @@ public class Lobby {
                          GameType mode, double holdX, double holdY, double holdZ) {}
 
     private static final Map<UUID, Entry> waiting = new HashMap<>();
+    private static int cinematicTicks = -1;   // >=0 mientras dura la cinemática
+
+    public static boolean isCinematic() { return cinematicTicks >= 0; }
 
     public static boolean isWaiting(ServerPlayer p) { return waiting.containsKey(p.getUUID()); }
     public static int count() { return waiting.size(); }
+
+    // ---------------- pantalla de espera ----------------
+
+    private static Component logos(ScheduleConfig cfg) {
+        if (!cfg.useLogos) return Component.literal("VORANIX");
+        Style f = Style.EMPTY.withFont(new ResourceLocation("horarioserver", "lobby"));
+        return Component.literal("\uE001").withStyle(f)            // DoraKing
+            .append(Component.literal("  "))
+            .append(Component.literal("\uE002").withStyle(f))      // Voranix
+            .append(Component.literal("  "))
+            .append(Component.literal("\uE000").withStyle(f));     // Voranix Studio
+    }
+
+    /** Pantalla oscura (ceguera) + logos + contador. Sin parpadeo: fade 0 y se refresca cada segundo. */
+    private static void showScreen(ServerPlayer p, int count) {
+        ScheduleConfig cfg = ScheduleConfig.get();
+        String sub = cfg.waitingSubtitle.replace("{count}", String.valueOf(count)).replace("{expected}", String.valueOf(cfg.expectedPlayers));
+        p.connection.send(new ClientboundSetTitlesAnimationPacket(0, 200, 0));
+        p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(sub)));
+        p.connection.send(new ClientboundSetTitleTextPacket(logos(cfg)));
+    }
+
+    private static void clearScreen(ServerPlayer p) {
+        p.connection.send(new ClientboundClearTitlesPacket(true));
+    }
 
     // ---------------- entrada / salida ----------------
 
@@ -44,8 +77,9 @@ public class Lobby {
         }
         p.setGameMode(GameType.ADVENTURE);
         applyEffects(p);
+        if (isCinematic()) p.removeEffect(MobEffects.BLINDNESS);
         waiting.put(p.getUUID(), new Entry(dim, x, y, z, yr, xr, mode, p.getX(), p.getY(), p.getZ()));
-        p.sendSystemMessage(Component.literal("Estás en la sala de espera. El staff habilitará la entrada para todos al mismo tiempo."));
+        if (!isCinematic()) showScreen(p, waiting.size());
     }
 
     private static void applyEffects(ServerPlayer p) {
@@ -66,6 +100,7 @@ public class Lobby {
     /** Saca al jugador de la sala y le devuelve su posición y modo de juego originales. */
     private static void restore(ServerPlayer p, Entry e) {
         clearEffects(p);
+        clearScreen(p);
         p.setGameMode(e.mode());
         ServerLevel lv = p.server.getLevel(e.dim());
         if (lv != null) p.teleportTo(lv, e.x(), e.y(), e.z(), e.yRot(), e.xRot());
@@ -78,10 +113,29 @@ public class Lobby {
 
     // ---------------- inicio ----------------
 
-    /** El staff habilita la entrada: todos salen de la sala en el mismo tick. */
+    /** El staff inicia: se quita la ceguera, corre la cinemática y al terminar todos quedan libres a la vez. */
     public static boolean start(MinecraftServer server) {
         ScheduleConfig cfg = ScheduleConfig.get();
-        if (cfg.isReleased()) return false;
+        if (cfg.isReleased() || isCinematic()) return false;
+
+        for (UUID id : waiting.keySet()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p != null) { p.removeEffect(MobEffects.BLINDNESS); clearScreen(p); }
+        }
+        for (String c : cfg.startCommands) {
+            if (c == null || c.isBlank()) continue;
+            String cmd = c.startsWith("/") ? c.substring(1) : c;
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), cmd);
+        }
+        if (cfg.cinematicSeconds <= 0) finish(server);
+        else cinematicTicks = cfg.cinematicSeconds * 20;
+        return true;
+    }
+
+    /** Fin de la cinemática: todos pueden moverse y jugar normal. */
+    private static void finish(MinecraftServer server) {
+        ScheduleConfig cfg = ScheduleConfig.get();
+        cinematicTicks = -1;
         cfg.releasedAt = System.currentTimeMillis();
         ScheduleConfig.save();
         for (UUID id : new ArrayList<>(waiting.keySet())) {
@@ -89,7 +143,6 @@ public class Lobby {
             Entry e = waiting.remove(id);
             if (p != null && e != null) restore(p, e);
         }
-        return true;
     }
 
     // ---------------- tick ----------------
@@ -98,8 +151,11 @@ public class Lobby {
         ScheduleConfig cfg = ScheduleConfig.get();
         int tc = server.getTickCount();
 
-        // Mantener a los jugadores quietos
-        if (tc % 4 == 0) {
+        // Cinemática en curso
+        if (cinematicTicks >= 0 && --cinematicTicks < 0) { finish(server); return; }
+
+        // Mantener a los jugadores quietos (no durante la cinemática, para no pelear con la cámara)
+        if (tc % 4 == 0 && !isCinematic()) {
             for (UUID id : new ArrayList<>(waiting.keySet())) {
                 ServerPlayer p = server.getPlayerList().getPlayer(id);
                 Entry e = waiting.get(id);
@@ -114,6 +170,7 @@ public class Lobby {
         if (tc % 20 != 0) return;
 
         // Sala desactivada, o ya habilitada hoy: liberar a quien quede
+        if (isCinematic()) return;
         if (!cfg.lobbyEnabled || cfg.isReleased()) {
             for (UUID id : new ArrayList<>(waiting.keySet())) {
                 ServerPlayer p = server.getPlayerList().getPlayer(id);
@@ -130,10 +187,9 @@ public class Lobby {
         }
 
         int count = waiting.size();
-        String wb = cfg.waitingBar.replace("{count}", String.valueOf(count)).replace("{expected}", String.valueOf(cfg.expectedPlayers));
         String sb = cfg.staffBar.replace("{count}", String.valueOf(count)).replace("{expected}", String.valueOf(cfg.expectedPlayers));
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (isWaiting(p)) p.sendSystemMessage(Component.literal(wb), true);
+            if (isWaiting(p)) showScreen(p, count);
             else if (HorarioServer.isStaff(p)) p.sendSystemMessage(Component.literal(sb), true);
         }
     }

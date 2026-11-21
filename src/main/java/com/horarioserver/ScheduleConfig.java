@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 
 /** Configuración persistente en config/horarioserver.json */
@@ -40,8 +42,11 @@ public class ScheduleConfig {
     public String lobbyDimension = "minecraft:overworld";
     public double lobbyX, lobbyY = 100, lobbyZ;
     public float lobbyYaw = 0f;
+    public int cinematicSeconds = 0;                // duración de la cinemática (jugadores quietos pero ya ven). 0 = sin cinemática
+    public List<String> startCommands = new ArrayList<>();  // comandos de consola al iniciar, ej: "function micinematica:play"
     public long releasedAt = 0L;                    // momento del último inicio (se reinicia solo cada día a la hora de apertura)
-    public String waitingBar = "Sala de espera: {count}/{expected} jugadores";
+    public boolean useLogos = true;                 // requiere el resource pack con la fuente horarioserver:lobby
+    public String waitingSubtitle = "{count}/{expected} jugadores conectados";
     public String staffBar = "[Staff] En sala de espera: {count}/{expected} - /horario iniciar para habilitar la entrada";
 
     public static ScheduleConfig get() { return INSTANCE; }
@@ -78,6 +83,8 @@ public class ScheduleConfig {
         try { LocalTime.parse(closeTime, FMT); } catch (Exception e) { closeTime = "22:00"; }
         try { ZoneId.of(timezone); } catch (DateTimeException e) { timezone = ZoneId.systemDefault().getId(); }
         if (warnMinutes == null) warnMinutes = new int[0];
+        if (startCommands == null) startCommands = new ArrayList<>();
+        if (cinematicSeconds < 0) cinematicSeconds = 0;
     }
 
     public LocalTime open() { return LocalTime.parse(openTime, FMT); }

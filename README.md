@@ -29,4 +29,11 @@ El staff ve el mismo contador. Cuando el staff ejecuta `/horario iniciar`, TODOS
 - `/horario iniciar`  habilita la entrada para todos
 - `/horario sala off`  desactiva la sala y libera a todos
 
+- `cinematicSeconds` y `startCommands` (en config/horarioserver.json): al hacer /horario iniciar se quita la ceguera, se ejecutan los comandos (tu cinemática) y los jugadores siguen quietos esos segundos; luego quedan libres a la vez.
+
 El estado "ya habilitado hoy" se reinicia solo cada día a la hora de apertura. Quien entre después entra normal.
+
+## Pantalla de espera con logos (resource pack)
+Los logos se muestran con una fuente del resource pack. Copia la carpeta `assets/horarioserver` del zip
+`horarioserver_pack.zip` dentro del resource pack que ya usa tu servidor (sin ella se verían cuadros).
+Si no quieres logos, pon `"useLogos": false` en `config/horarioserver.json` y se mostrará solo texto.

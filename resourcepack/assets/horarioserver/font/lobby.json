@@ -1,0 +1,31 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "horarioserver:font/voranix_studio.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": [
+        "\ue000"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "horarioserver:font/doraking.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": [
+        "\ue001"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "horarioserver:font/voranix.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": [
+        "\ue002"
+      ]
+    }
+  ]
+}
