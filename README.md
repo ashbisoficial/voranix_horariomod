@@ -18,3 +18,15 @@ Horarios que cruzan medianoche funcionan (ej. 18:00 a 04:00).
 Fuera del horario: los OP entran siempre; los demás son expulsados al entrar y al llegar la hora de cierre
 (con avisos 5 y 1 minuto antes). Mensajes y avisos editables en `config/horarioserver.json`.
 Por defecto viene DESACTIVADO hasta que hagas `/horario on`.
+
+## Sala de espera
+Con `/horario sala on`, los jugadores sin OP que entran quedan en una sala de espera: ciegos, sin poder moverse,
+saltar, romper/poner bloques, interactuar ni recibir daño. En pantalla ven "Sala de espera: X/36 jugadores".
+El staff ve el mismo contador. Cuando el staff ejecuta `/horario iniciar`, TODOS salen a la vez y vuelven a su posición.
+
+- `/horario sala esperados 36`  total esperado (solo para mostrar X/36)
+- `/horario sala pos`  guarda tu posición actual como sala (recomendado: una caja cerrada)
+- `/horario iniciar`  habilita la entrada para todos
+- `/horario sala off`  desactiva la sala y libera a todos
+
+El estado "ya habilitado hoy" se reinicia solo cada día a la hora de apertura. Quien entre después entra normal.

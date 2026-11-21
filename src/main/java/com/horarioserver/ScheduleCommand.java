@@ -1,6 +1,7 @@
 package com.horarioserver;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -27,6 +28,14 @@ public class ScheduleCommand {
             .then(Commands.literal("zona")
                 .then(Commands.argument("zona", StringArgumentType.greedyString())
                     .executes(c -> zone(c.getSource(), StringArgumentType.getString(c, "zona")))))
+            .then(Commands.literal("iniciar").executes(c -> startNow(c.getSource())))
+            .then(Commands.literal("sala")
+                .then(Commands.literal("on").executes(c -> lobby(c.getSource(), true)))
+                .then(Commands.literal("off").executes(c -> lobby(c.getSource(), false)))
+                .then(Commands.literal("esperados")
+                    .then(Commands.argument("n", IntegerArgumentType.integer(1, 1000))
+                        .executes(c -> expected(c.getSource(), IntegerArgumentType.getInteger(c, "n")))))
+                .then(Commands.literal("pos").executes(c -> lobbyPos(c.getSource()))))
             .then(Commands.literal("recargar").executes(c -> {
                 ScheduleConfig.load();
                 c.getSource().sendSuccess(() -> Component.literal("Configuración recargada."), true);
@@ -39,7 +48,10 @@ public class ScheduleCommand {
         String msg = "Horario: " + (c.enabled ? "ACTIVADO" : "DESACTIVADO")
             + " | Apertura: " + c.openTime + " | Cierre: " + c.closeTime
             + " | Zona: " + c.timezone
-            + " | Ahora: " + (c.isOpenNow() ? "ABIERTO" : "CERRADO (solo OP)");
+            + " | Ahora: " + (c.isOpenNow() ? "ABIERTO" : "CERRADO (solo OP)")
+            + " | Sala: " + (c.lobbyEnabled ? "ON (" + Lobby.count() + "/" + c.expectedPlayers + " esperando, "
+                + (c.isReleased() ? "ya iniciado hoy" : "sin iniciar")
+                 + ")" : "OFF");
         s.sendSuccess(() -> Component.literal(msg), false);
         return 1;
     }
@@ -80,5 +92,44 @@ public class ScheduleCommand {
         ScheduleConfig.save();
         s.sendSuccess(() -> Component.literal("Zona horaria: " + c.timezone), true);
         return 1;
+    }
+
+    private static int startNow(CommandSourceStack s) {
+        ScheduleConfig c = ScheduleConfig.get();
+        if (!c.lobbyEnabled) { s.sendFailure(Component.literal("La sala de espera está desactivada (/horario sala on).")); return 0; }
+        if (!Lobby.start(s.getServer())) { s.sendFailure(Component.literal("La entrada ya fue habilitada hoy.")); return 0; }
+        s.sendSuccess(() -> Component.literal("Entrada habilitada para " + Lobby.count() + " jugadores en espera."), true);
+        return 1;
+    }
+
+    private static int lobby(CommandSourceStack s, boolean on) {
+        ScheduleConfig c = ScheduleConfig.get();
+        c.lobbyEnabled = on;
+        ScheduleConfig.save();
+        s.sendSuccess(() -> Component.literal("Sala de espera " + (on ? "activada." : "desactivada.")), true);
+        return 1;
+    }
+
+    private static int expected(CommandSourceStack s, int n) {
+        ScheduleConfig.get().expectedPlayers = n;
+        ScheduleConfig.save();
+        s.sendSuccess(() -> Component.literal("Jugadores esperados: " + n), true);
+        return 1;
+    }
+
+    private static int lobbyPos(CommandSourceStack s) {
+        try {
+            var p = s.getPlayerOrException();
+            ScheduleConfig c = ScheduleConfig.get();
+            c.lobbyHasPos = true;
+            c.lobbyDimension = p.level().dimension().location().toString();
+            c.lobbyX = p.getX(); c.lobbyY = p.getY(); c.lobbyZ = p.getZ(); c.lobbyYaw = p.getYRot();
+            ScheduleConfig.save();
+            s.sendSuccess(() -> Component.literal("Posición de la sala guardada aquí."), true);
+            return 1;
+        } catch (Exception e) {
+            s.sendFailure(Component.literal("Ejecuta este comando como jugador."));
+            return 0;
+        }
     }
 }

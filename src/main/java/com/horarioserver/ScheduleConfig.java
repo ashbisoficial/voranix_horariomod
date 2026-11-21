@@ -33,6 +33,17 @@ public class ScheduleConfig {
     public String closingMessage = "El servidor cierra en {minutes} minuto(s). Se expulsará a los jugadores sin OP.";
     public int[] warnMinutes = {5, 1};
 
+    // ---- Sala de espera / inicio sincronizado ----
+    public boolean lobbyEnabled = false;
+    public int expectedPlayers = 36;                // total esperado (se muestra X/36)
+    public boolean lobbyHasPos = false;
+    public String lobbyDimension = "minecraft:overworld";
+    public double lobbyX, lobbyY = 100, lobbyZ;
+    public float lobbyYaw = 0f;
+    public long releasedAt = 0L;                    // momento del último inicio (se reinicia solo cada día a la hora de apertura)
+    public String waitingBar = "Sala de espera: {count}/{expected} jugadores";
+    public String staffBar = "[Staff] En sala de espera: {count}/{expected} - /horario iniciar para habilitar la entrada";
+
     public static ScheduleConfig get() { return INSTANCE; }
 
     public static void load() {
@@ -93,5 +104,17 @@ public class ScheduleConfig {
 
     public String format(String template) {
         return template.replace("{open}", openTime).replace("{close}", closeTime).replace("{zone}", timezone);
+    }
+
+    /** Última vez que se cumplió la hora de apertura (inicio del "día" del servidor). */
+    public ZonedDateTime lastOpen() {
+        ZonedDateTime now = ZonedDateTime.now(zone());
+        ZonedDateTime t = now.with(open());
+        return t.isAfter(now) ? t.minusDays(1) : t;
+    }
+
+    /** ¿Ya se dio el inicio de hoy? */
+    public boolean isReleased() {
+        return releasedAt >= lastOpen().toInstant().toEpochMilli();
     }
 }

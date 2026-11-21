@@ -7,7 +7,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -41,7 +44,36 @@ public class HorarioServer {
     public void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         ScheduleConfig cfg = ScheduleConfig.get();
-        if (!cfg.isOpenNow() && !isStaff(p)) kick(p);
+        if (isStaff(p)) return;
+        if (!cfg.isOpenNow()) { kick(p); return; }
+        if (cfg.lobbyEnabled && !cfg.isReleased()) Lobby.enter(p);
+    }
+
+    @SubscribeEvent
+    public void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) Lobby.onLogout(p);
+    }
+
+    // ---- Los jugadores en sala de espera no pueden interactuar ni ser dañados ----
+    @SubscribeEvent
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.isCancelable() && e.getEntity() instanceof ServerPlayer p && Lobby.isWaiting(p)) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onBreak(BlockEvent.BreakEvent e) {
+        if (e.getPlayer() instanceof ServerPlayer p && Lobby.isWaiting(p)) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onPlace(BlockEvent.EntityPlaceEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p && Lobby.isWaiting(p)) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public void onAttack(LivingAttackEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p && Lobby.isWaiting(p)) e.setCanceled(true);
+        if (e.getSource().getEntity() instanceof ServerPlayer a && Lobby.isWaiting(a)) e.setCanceled(true);
     }
 
     /** Cada segundo: avisos previos al cierre y expulsión al cerrar. */
@@ -49,6 +81,7 @@ public class HorarioServer {
     public void onTick(TickEvent.ServerTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         MinecraftServer server = e.getServer();
+        Lobby.tick(server);
         if (server.getTickCount() % 20 != 0) return;
 
         ScheduleConfig cfg = ScheduleConfig.get();
