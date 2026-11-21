@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.time.DateTimeException;
 import java.time.LocalTime;
@@ -106,7 +107,15 @@ public class ScheduleCommand {
         ScheduleConfig c = ScheduleConfig.get();
         c.lobbyEnabled = on;
         ScheduleConfig.save();
-        s.sendSuccess(() -> Component.literal("Sala de espera " + (on ? "activada." : "desactivada.")), true);
+        int sent = 0;
+        if (on && !c.isReleased()) {
+            for (ServerPlayer p : s.getServer().getPlayerList().getPlayers()) {
+                if (!HorarioServer.isStaff(p) && !Lobby.isWaiting(p)) { Lobby.enter(p); sent++; }
+            }
+        }
+        final int n = sent;
+        s.sendSuccess(() -> Component.literal("Sala de espera " + (on ? "activada." : "desactivada.")
+            + (n > 0 ? " " + n + " jugador(es) ya conectado(s) enviado(s) a la sala." : "")), true);
         return 1;
     }
 
