@@ -2,6 +2,9 @@ package com.horarioserver;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.MinecraftForge;
@@ -91,16 +94,35 @@ public class HorarioServer {
         if (open) {
             long secs = cfg.secondsUntilClose();
             long minsLeft = (secs + 59) / 60;
+
+            // Contador regresivo en la action bar los últimos cfg.countdownMinutes minutos antes del cierre
+            if (cfg.countdownMinutes > 0 && secs <= cfg.countdownMinutes * 60L) {
+                Component bar = Component.literal("§6" + cfg.countdownPrefix + " " + formatCountdown(secs));
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    if (!isStaff(p)) p.sendSystemMessage(bar, true);
+                }
+            }
+
+            int maxWarn = 0;
+            for (int w : cfg.warnMinutes) if (w > maxWarn) maxWarn = w;
+
             for (int w : cfg.warnMinutes) {
                 if (minsLeft == w && secs <= w * 60L && lastWarnedMinute != w) {
                     lastWarnedMinute = w;
-                    Component msg = Component.literal("[Horario] " + cfg.closingMessage.replace("{minutes}", String.valueOf(w)));
+                    String text = cfg.closingMessage.replace("{minutes}", String.valueOf(w));
+                    Component chat = Component.literal("[Horario] " + text);
+                    Component title = Component.literal("§e§l¡ATENCIÓN!");
+                    Component subtitle = Component.literal(text);
                     for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                        if (!isStaff(p)) p.sendSystemMessage(msg);
+                        if (isStaff(p)) continue;
+                        p.sendSystemMessage(chat);
+                        p.connection.send(new ClientboundSetTitlesAnimationPacket(10, 70, 20));
+                        p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+                        p.connection.send(new ClientboundSetTitleTextPacket(title));
                     }
                 }
             }
-            if (minsLeft > 5 + 1) lastWarnedMinute = -1;
+            if (minsLeft > maxWarn + 1) lastWarnedMinute = -1;
         } else {
             lastWarnedMinute = -1;
             // Cerrado: expulsar a todo jugador sin OP (también cubre cambios de horario o de OP en caliente)
@@ -109,6 +131,11 @@ public class HorarioServer {
             }
         }
         wasOpen = open;
+    }
+
+    private static String formatCountdown(long totalSeconds) {
+        long m = totalSeconds / 60, s = totalSeconds % 60;
+        return String.format("%d:%02d", m, s);
     }
 
     public static boolean isStaff(ServerPlayer p) {

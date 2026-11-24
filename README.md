@@ -16,8 +16,16 @@ Los jugadores NO necesitan instalarlo.
 
 Horarios que cruzan medianoche funcionan (ej. 18:00 a 04:00).
 Fuera del horario: los OP entran siempre; los demás son expulsados al entrar y al llegar la hora de cierre
-(con avisos 5 y 1 minuto antes). Mensajes y avisos editables en `config/horarioserver.json`.
-Por defecto viene DESACTIVADO hasta que hagas `/horario on`.
+(con avisos configurables en `warnMinutes`, por defecto 10 y 5 minutos antes). Mensajes y avisos editables en
+`config/horarioserver.json`. Por defecto viene DESACTIVADO hasta que hagas `/horario on`.
+
+## Contador de cierre
+Desde `countdownMinutes` minutos antes del cierre (30 por defecto), todos los jugadores sin OP ven un contador
+regresivo mm:ss en la action bar (ej. "Cierra en 29:45"), que se actualiza cada segundo.
+Además, en los minutos de `warnMinutes` (10 y 5 por defecto) aparece también una alerta grande en pantalla
+(título + el mensaje de `closingMessage`), no solo en el chat.
+Editable en `config/horarioserver.json`: `countdownMinutes` (0 desactiva el contador), `countdownPrefix`
+(texto antes del tiempo) y `warnMinutes` (array de minutos en que se muestra la alerta de pantalla).
 
 ## Sala de espera
 Con `/horario sala on`, los jugadores sin OP que entran quedan en una sala de espera: ciegos, sin poder moverse,

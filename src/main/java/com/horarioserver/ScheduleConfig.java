@@ -33,7 +33,9 @@ public class ScheduleConfig {
     public String timezone = ZoneId.systemDefault().getId();
     public String kickMessage = "El servidor está cerrado. Horario: {open} - {close} ({zone}).";
     public String closingMessage = "El servidor cierra en {minutes} minuto(s). Se expulsará a los jugadores sin OP.";
-    public int[] warnMinutes = {5, 1};
+    public int[] warnMinutes = {10, 5};
+    public int countdownMinutes = 30;               // minutos antes del cierre en que aparece el contador regresivo (0 = desactivado)
+    public String countdownPrefix = "Cierra en";    // texto antes del tiempo en la action bar, ej: "Cierra en 29:45"
 
     // ---- Sala de espera / inicio sincronizado ----
     public boolean lobbyEnabled = false;
@@ -85,6 +87,7 @@ public class ScheduleConfig {
         if (warnMinutes == null) warnMinutes = new int[0];
         if (startCommands == null) startCommands = new ArrayList<>();
         if (cinematicSeconds < 0) cinematicSeconds = 0;
+        if (countdownMinutes < 0) countdownMinutes = 0;
     }
 
     public LocalTime open() { return LocalTime.parse(openTime, FMT); }
