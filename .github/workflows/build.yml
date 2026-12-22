@@ -1,5 +1,9 @@
 name: build
 on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,3 +16,15 @@ jobs:
       - run: gradle build
       - uses: actions/upload-artifact@v4
         with: { name: horarioserver, path: build/libs/*.jar }
+
+      # Release "latest" con el .jar (enlace fijo de descarga), solo desde la rama principal
+      - name: Publicar release "latest"
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/libs/*.jar \
+            --title "Voranix Horario - ultimo build" \
+            --notes "Compilado automaticamente desde el commit ${GITHUB_SHA::7}. Forge 1.20.1." \
+            --target "$GITHUB_SHA"
